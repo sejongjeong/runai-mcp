@@ -3,6 +3,7 @@ import type { Result } from "../registry/types.js";
 import { ok, err } from "../registry/types.js";
 import { resolvePath, buildQueryString } from "./path-resolver.js";
 import { shapeOutput } from "./output-shaper.js";
+import { TokenManager } from "./token-manager.js";
 import * as logger from "../utils/logger.js";
 
 interface ApiCallInput {
@@ -24,11 +25,13 @@ const RETRY_DELAY_MS = 1000;
 export function createHttpClient(config: AppConfig): {
   call: (input: ApiCallInput) => Promise<Result<ApiResponse>>;
 } {
-  return { call: (input) => executeCall(config, input) };
+  const tokenManager = new TokenManager(config.apiBaseUrl, config.auth);
+  return { call: (input) => executeCall(config, tokenManager, input) };
 }
 
 async function executeCall(
   config: AppConfig,
+  tokenManager: TokenManager,
   input: ApiCallInput,
 ): Promise<Result<ApiResponse>> {
   const { method, path, payload, queryParams, pathParams } = input;
@@ -39,24 +42,26 @@ async function executeCall(
   const qs = buildQueryString(queryParams ?? {});
   const url = `${config.apiBaseUrl}${resolvedPath.data}${qs}`;
 
-  const headers: Record<string, string> = {
-    "Authorization": `Bearer ${config.apiToken}`,
-    "Accept": "application/json",
-  };
-
-  const fetchOptions: RequestInit = {
-    method: method.toUpperCase(),
-    headers,
-  };
-
-  if (payload !== undefined && method.toUpperCase() !== "GET") {
-    headers["Content-Type"] = "application/json";
-    fetchOptions.body = JSON.stringify(payload);
-  }
-
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
-      logger.debug("HTTP request", { method, url: url.replace(config.apiToken, "***") });
+      const token = await tokenManager.getToken();
+
+      const headers: Record<string, string> = {
+        "Authorization": `Bearer ${token}`,
+        "Accept": "application/json",
+      };
+
+      const fetchOptions: RequestInit = {
+        method: method.toUpperCase(),
+        headers,
+      };
+
+      if (payload !== undefined && method.toUpperCase() !== "GET") {
+        headers["Content-Type"] = "application/json";
+        fetchOptions.body = JSON.stringify(payload);
+      }
+
+      logger.debug("HTTP request", { method, url });
       const response = await fetch(url, fetchOptions);
 
       if (response.status === 429 || response.status >= 500) {

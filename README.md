@@ -28,12 +28,17 @@ npm install
 npm run build
 ```
 
-## 환경 설정
+## 인증
+
+Run:AI UI에서 **Application (서비스 계정)** 생성 → `clientID` + `clientSecret` 발급.
+서버가 자동으로 `POST /api/v1/token` (client_credentials grant)으로 JWT를 발급·갱신합니다.
 
 ```bash
 cp .env.example .env
-# RUNAI_API_BASE_URL, RUNAI_API_TOKEN 설정
+# RUNAI_CLIENT_ID, RUNAI_CLIENT_SECRET 설정
 ```
+
+정적 토큰(`RUNAI_API_TOKEN`)도 지원하나, JWT는 만료되므로 서비스 계정 방식을 권장합니다.
 
 ## Claude Code MCP 설정
 
@@ -47,7 +52,8 @@ cp .env.example .env
       "args": ["/path/to/runai-mcp-server/dist/index.js"],
       "env": {
         "RUNAI_API_BASE_URL": "https://your-instance.run.ai",
-        "RUNAI_API_TOKEN": "your-token"
+        "RUNAI_CLIENT_ID": "your-client-id",
+        "RUNAI_CLIENT_SECRET": "your-client-secret"
       }
     }
   }
